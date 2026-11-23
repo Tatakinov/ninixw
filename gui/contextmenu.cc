@@ -53,11 +53,12 @@ int ContextMenuWindow::handle(int e) {
             }
 #endif // WIN32
             Fl::add_timeout(0.1, cb_show, this);
+            return Fl_Window::handle(e);
         }
         else {
             hide();
+            return 1;
         }
-        return 1;
     }
     return Fl_Window::handle(e);
 }
