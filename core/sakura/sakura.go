@@ -414,6 +414,14 @@ func (s *Sakura) ProcessSSTP(r sstp.IRequest) sstp.Response {
 				default:
 				}
 			}
+		case "QueryMenuInfo":
+			if !s.fromAo(req) {
+				return sstp.NewResponse(400, "Bad Request", sstp.NewSSTPHeader(req.KeepAlive()), "", sstp.Proto{ Name: "SSTP", Version: "1.4" })
+			}
+			if len(req.Reference) == 0 {
+				return sstp.NewResponse(400, "Bad Request", sstp.NewSSTPHeader(req.KeepAlive()), "", sstp.Proto{ Name: "SSTP", Version: "1.4" })
+			}
+			s.openMenu(req.Reference[0])
 		case "OpenDefaultMenu":
 			if !s.fromAo(req) {
 				return sstp.NewResponse(400, "Bad Request", sstp.NewSSTPHeader(req.KeepAlive()), "", sstp.Proto{ Name: "SSTP", Version: "1.4" })
@@ -1430,11 +1438,6 @@ func (s *Sakura) SendEvent(event ...structs.Event) string {
 	switch e.Event {
 	case "OnCloseAll", "OnClose", "OnGhostChanging":
 		s.alive = false
-	case "OnMouseClick":
-		if len(e.Reference) < 6 || e.Reference[5] != "1" || v != "" {
-			return v
-		}
-		s.openMenu(e.Reference[3])
 	}
 	return v
 }
