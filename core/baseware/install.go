@@ -341,7 +341,7 @@ func (b *Baseware) install(root string, s interfaces.IInstallObserver, in bool, 
 
 func (b *Baseware) confirm(p string) bool {
 	_, err := os.Stat(p)
-	if err == os.ErrNotExist {
+	if errors.Is(err, os.ErrNotExist) {
 		return true
 	} else if err != nil {
 		log.Println(err)
