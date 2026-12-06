@@ -79,7 +79,7 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 			Method: "GET",
 			Option: make(map[string]struct{}),
 			Event: "OnInstallFailure",
-			Reference: []string{ "unknown" },
+			Reference: []string{ "io" },
 		})
 		return
 	}
@@ -105,7 +105,7 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 					Method: "GET",
 					Option: make(map[string]struct{}),
 					Event: "OnInstallFailure",
-					Reference: []string{ "unknown" },
+					Reference: []string{ "charset" },
 				})
 				return
 			}
@@ -116,7 +116,7 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 				Method: "GET",
 				Option: make(map[string]struct{}),
 				Event: "OnInstallFailure",
-				Reference: []string{ "unknown" },
+				Reference: []string{ "traversal" },
 			})
 			return
 		}
@@ -127,7 +127,7 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 				Method: "GET",
 				Option: make(map[string]struct{}),
 				Event: "OnInstallFailure",
-				Reference: []string{ "unknown" },
+				Reference: []string{ "io" },
 			})
 			return
 		}
@@ -140,7 +140,7 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 				Method: "GET",
 				Option: make(map[string]struct{}),
 				Event: "OnInstallFailure",
-				Reference: []string{ "unknown" },
+				Reference: []string{ "mkdir" },
 			})
 			return
 		}
@@ -155,7 +155,7 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 				Method: "GET",
 				Option: make(map[string]struct{}),
 				Event: "OnInstallFailure",
-				Reference: []string{ "unknown" },
+				Reference: []string{ "io" },
 			})
 			return
 		}
@@ -166,7 +166,7 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 				Method: "GET",
 				Option: make(map[string]struct{}),
 				Event: "OnInstallFailure",
-				Reference: []string{ "unknown" },
+				Reference: []string{ "io" },
 			})
 			log.Println(err)
 		}
@@ -185,9 +185,18 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 			Method: "GET",
 			Option: make(map[string]struct{}),
 			Event: "OnInstallFailure",
-			Reference: []string{ "unknown" },
+			Reference: []string{ err.Error() },
 		})
 		return
+	}
+	i := strings.Split(id, "\x01")
+	n := strings.Split(name, "\x01")
+	ref := []string {
+		i[0],
+		n[0],
+	}
+	if len(n) > 1 {
+		ref = append(ref, n[1])
 	}
 	s.SendEvent(structs.Event{
 		Method: "GET",
@@ -198,10 +207,7 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 		Method: "GET",
 		Option: make(map[string]struct{}),
 		Event: "OnInstallComplete",
-		Reference: []string{
-			strings.Split(id, "\x01")[0],
-			strings.Split(name, "\x01")[0],
-		},
+		Reference: ref,
 	})
 }
 
@@ -213,7 +219,7 @@ func (b *Baseware) install(root string, s interfaces.IInstallObserver, in bool, 
 			Method: "GET",
 			Option: make(map[string]struct{}),
 			Event: "OnInstallFailure",
-			Reference: []string{ "unknown" },
+			Reference: []string{ "io" },
 		})
 		return "", "", "", err
 	}
@@ -222,11 +228,12 @@ func (b *Baseware) install(root string, s interfaces.IInstallObserver, in bool, 
 		b_dir := m["balloon.directory"]
 		b_src_dir := m["balloon.source.directory"]
 		with_balloon := b_dir != "" && b_src_dir != ""
+		balloon_dst := ""
 		if with_balloon {
-			dst := filepath.Join(path.BalloonDir(), b_dir)
-			if b.confirm(dst) {
+			balloon_dst = filepath.Join(path.BalloonDir(), b_dir)
+			if b.confirm(balloon_dst) {
 				src := filepath.Join(root, b_src_dir)
-				utils.CopyAll(dst, src)
+				utils.CopyAll(balloon_dst, src)
 				os.RemoveAll(src)
 			} else {
 				// TODO cancel
@@ -245,7 +252,27 @@ func (b *Baseware) install(root string, s interfaces.IInstallObserver, in bool, 
 				break
 			}
 			if with_balloon {
-				// TODO stub
+				g, err := ghost.NewGhost(dst)
+				if err != nil {
+					return "", "", "", err
+				}
+				b.ghosts.Lock(func(m map[string]ghost.Ghost) {
+					m[g.Root] = g
+				})
+				if !install_only {
+					b.showReadMe(g.Root, g)
+				}
+				balloon, err := ghost.NewBalloon(balloon_dst)
+				if err != nil {
+					return "", "", "", err
+				}
+				b.balloons.Lock(func(m map[string]ghost.Balloon) {
+					m[balloon.Path] = balloon
+				})
+				if !install_only {
+					b.showReadMe(balloon.Path, balloon)
+				}
+				return "ghost\x01balloon", fmt.Sprintf("%s\x01%s", m["name"], balloon.Descript["name"]), fmt.Sprintf("%s\x01%s", dst, balloon_dst), nil
 			} else {
 				g, err := ghost.NewGhost(dst)
 				if err != nil {
@@ -257,17 +284,6 @@ func (b *Baseware) install(root string, s interfaces.IInstallObserver, in bool, 
 				if !install_only {
 					b.showReadMe(g.Root, g)
 				}
-				s.SendEvent(structs.Event{
-					Method: "GET",
-					Option: make(map[string]struct{}),
-					Event: "OnInstallCompleteEx",
-					Reference: []string{ "ghost", m["name"], dst },
-				}, structs.Event{
-					Method: "GET",
-					Option: make(map[string]struct{}),
-					Event: "OnInstallComplete",
-					Reference: []string{ "ghost", m["name"] },
-				})
 				return "ghost", m["name"], dst, nil
 			}
 		} else {
