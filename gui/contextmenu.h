@@ -14,6 +14,7 @@ class ContextMenuWindow : public Fl_Window {
         bool once_;
         int pos_x_, pos_y_;
         std::vector<uchar> shape_;
+        std::unique_ptr<Fl_RGB_Image> img_;
         std::vector<Fl_Menu_Item> &list_;
         Json::Value value_;
     public:

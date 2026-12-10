@@ -16,8 +16,8 @@ namespace {
 
 ContextMenuWindow::ContextMenuWindow(std::vector<Fl_Menu_Item> &list) : Fl_Window(200, 200, "Context Menu"), once_(true), list_(list) {
     shape_.resize(1 * 1 * 4);
-    Fl_RGB_Image img(shape_.data(), 1, 1, 4);
-    shape(img);
+    img_ = std::make_unique<Fl_RGB_Image>(shape_.data(), 1, 1, 4);
+    shape(img_.get());
 
     clear_border();
     box(FL_NO_BOX);
@@ -39,8 +39,8 @@ int ContextMenuWindow::handle(int e) {
                 shape_[(y * w() + x) * 4 + 1] = 0xff;
                 shape_[(y * w() + x) * 4 + 2] = 0xff;
                 shape_[(y * w() + x) * 4 + 3] = 0xff;
-                Fl_RGB_Image img(shape_.data(), w(), h(), 4);
-                shape(img);
+                img_ = std::make_unique<Fl_RGB_Image>(shape_.data(), w(), h(), 4);
+                shape(img_.get());
             }
             else {
                 shape_.resize(w() * h() * 4);
@@ -48,8 +48,8 @@ int ContextMenuWindow::handle(int e) {
                 shape_[1] = 0xff;
                 shape_[2] = 0xff;
                 shape_[3] = 0xff;
-                Fl_RGB_Image img(shape_.data(), w(), h(), 4);
-                shape(img);
+                img_ = std::make_unique<Fl_RGB_Image>(shape_.data(), w(), h(), 4);
+                shape(img_.get());
             }
 #endif // WIN32
             Fl::add_timeout(0.1, cb_show, this);
