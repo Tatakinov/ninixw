@@ -165,6 +165,15 @@ func NewSakura(b interfaces.IBaseware, ghost ghost.Ghost, shell string, balloon 
 		s.Stop()
 		return &Sakura{}, err
 	}
+
+	s.ao.Request("NOTIFY", "Initialize", path.AppendDirSeparator(s.ao.Path), "AO")
+	s.ao.Request("NOTIFY", "BasewareVersion", "ninixw", version.Version)
+	s.ao.Request("NOTIFY", "Endpoint", filepath.Join(path.SockDir(), s.uuid), s.uuid_ao)
+	s.ai.Request("NOTIFY", "Initialize", path.AppendDirSeparator(s.ai.Path), "AI")
+	s.ai.Request("NOTIFY", "BasewareVersion", "ninixw", version.Version)
+	s.ai.Request("NOTIFY", "Endpoint", filepath.Join(path.SockDir(), s.uuid), s.uuid_ai)
+	s.OnConfigurationChanged()
+
 	return s, nil
 }
 
@@ -588,13 +597,6 @@ func (s *Sakura) Stop() {
 }
 
 func (s *Sakura) MainLoop() {
-	s.ao.Request("NOTIFY", "Initialize", path.AppendDirSeparator(s.ao.Path), "AO")
-	s.ao.Request("NOTIFY", "BasewareVersion", "ninixw", version.Version)
-	s.ao.Request("NOTIFY", "Endpoint", filepath.Join(path.SockDir(), s.uuid), s.uuid_ao)
-	s.ai.Request("NOTIFY", "Initialize", path.AppendDirSeparator(s.ai.Path), "AI")
-	s.ai.Request("NOTIFY", "BasewareVersion", "ninixw", version.Version)
-	s.ai.Request("NOTIFY", "Endpoint", filepath.Join(path.SockDir(), s.uuid), s.uuid_ai)
-
 	go func () {
 		defer s.Stop()
 		defer s.animation_timer.T.Stop()
