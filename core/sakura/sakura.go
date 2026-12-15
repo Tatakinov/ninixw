@@ -1746,7 +1746,7 @@ func (s *Sakura) openMenu(from string) {
 		log.Println(err)
 		return
 	}
-	s.ao.Request("NOTIFY", "NotifyMenuInfo", string(bytes))
+	s.ao.Request("NOTIFY", "NotifyMenuInfo", string(bytes), "true")
 }
 
 func (s *Sakura) openDefaultMenu(items []MenuItem, x int, y int) {
