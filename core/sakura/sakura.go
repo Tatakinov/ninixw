@@ -596,6 +596,29 @@ func (s *Sakura) Stop() {
 	}
 }
 
+func (s *Sakura) NotifyInitializationInfo() {
+	s.SendEvent(structs.Event{
+		Method: "NOTIFY",
+		Option: make(map[string]struct{}),
+		Event: "OnNotifySelfInfo",
+		Reference: []string{
+			s.shiori.Descript["name"],
+			s.shiori.Descript["sakura.name"],
+			s.shiori.Descript["kero.name"],
+			s.ao.Descript["name"],
+			s.ao.Path,
+			s.ai.Descript["name"],
+			s.ai.Path,
+		},
+	})
+	s.SendEvent(structs.Event{
+		Method: "NOTIFY",
+		Option: make(map[string]struct{}),
+		Event: "OnInitialize",
+		Reference: []string{ },
+	})
+}
+
 func (s *Sakura) MainLoop() {
 	go func () {
 		defer s.Stop()

@@ -23,6 +23,7 @@ import (
 	"ninixw-core/sakura"
 	"ninixw-core/structs"
 	"ninixw-core/utils"
+	"ninixw-core/version"
 	"ninixw-core/with_mutex"
 )
 
@@ -384,12 +385,8 @@ func (b *Baseware) StartSakura(name string, reason string, from interfaces.ISaku
 				m["last_ghost"] = g.Root
 			})
 		}()
-		instance.SendEvent(structs.Event{
-			Method: "NOTIFY",
-			Option: make(map[string]struct{}),
-			Event: "OnInitialize",
-			Reference: []string{ },
-		})
+		b.notifyInitializationInfo(instance)
+		instance.NotifyInitializationInfo()
 		switch reason {
 		case "system":
 			instance.SendEvent(structs.Event{
@@ -426,6 +423,15 @@ func (b *Baseware) StartSakura(name string, reason string, from interfaces.ISaku
 		instance.MainLoop()
 	}()
 	return nil
+}
+
+func (b *Baseware) notifyInitializationInfo(s *sakura.Sakura) {
+	s.SendEvent(structs.Event{
+		Method: "NOTIFY",
+		Option: make(map[string]struct{}),
+		Event: "basewareversion",
+		Reference: []string{ version.Version, "ninixw" },
+	})
 }
 
 func (b *Baseware) StopSakura(name string, uuid string) {
