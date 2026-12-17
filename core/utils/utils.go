@@ -2,6 +2,7 @@ package utils
 
 import (
 	"bufio"
+	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -29,8 +30,8 @@ func ReadLine(r *bufio.Reader) ([]byte, error) {
 	return buffer, nil
 }
 
-func ReadSetting(p string) (map[string]string, error) {
-	f, err := os.Open(p)
+func ReadSetting(root *os.Root, filename string) (map[string]string, error) {
+	f, err := root.Open(filename)
 	if err != nil {
 		return nil, err
 	}
@@ -72,8 +73,8 @@ func ReadSetting(p string) (map[string]string, error) {
 	return m, nil
 }
 
-func CopyAll(dst string, src string) error {
-	err := filepath.WalkDir(src, func(p string, e fs.DirEntry, err error) error {
+func CopyAll(dst *os.Root, src *os.Root) error {
+	err := fs.WalkDir(src.FS(), ".", func(p string, e fs.DirEntry, err error) error {
 		if err != nil {
 			log.Println(err)
 			return err
@@ -81,24 +82,45 @@ func CopyAll(dst string, src string) error {
 		if e.IsDir() {
 			return nil
 		}
-		i, err := os.Open(p)
+		if err != nil {
+			log.Println(err)
+			return err
+		}
+		if e.Type() & fs.ModeSymlink != 0 {
+			sym, err := src.Readlink(p)
+			if err != nil {
+				log.Println(err)
+				return err
+			}
+			if !strings.HasPrefix(filepath.Join(filepath.Dir(p), sym), src.Name()) {
+				err = errors.New("traversal")
+				log.Println(err)
+				return err
+			}
+			err = dst.Remove(p)
+			if err != nil {
+				log.Println(err)
+				return err
+			}
+			err = dst.Symlink(sym, p)
+			if err != nil {
+				log.Println(err)
+				return err
+			}
+			return nil
+		}
+		i, err := src.Open(p)
 		if err != nil {
 			log.Println(err)
 			return err
 		}
 		defer i.Close()
-		rel, err := filepath.Rel(src, p)
+		err = dst.MkdirAll(filepath.Dir(p), 0755)
 		if err != nil {
 			log.Println(err)
 			return err
 		}
-		op := filepath.Join(dst, rel)
-		err = os.MkdirAll(filepath.Dir(op), 0755)
-		if err != nil {
-			log.Println(err)
-			return err
-		}
-		o, err := os.OpenFile(op, os.O_RDWR | os.O_CREATE | os.O_TRUNC, 0644)
+		o, err := dst.OpenFile(p, os.O_RDWR | os.O_CREATE | os.O_TRUNC, 0644)
 		if err != nil {
 			log.Println(err)
 			return err

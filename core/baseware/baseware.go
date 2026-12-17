@@ -105,7 +105,11 @@ func (b *Baseware) Load() {
 		})
 	}
 	b.loadPreferences()
-	dirs := path.Dirs(path.GhostDir())
+	ghostDir, err := os.OpenRoot(path.GhostDir())
+	if err != nil {
+		panic(err)
+	}
+	dirs := path.Dirs(ghostDir)
 	sum := 0
 	for _, dir := range dirs {
 		g, err := ghost.NewGhost(filepath.Join(path.GhostDir(), dir))
@@ -119,7 +123,11 @@ func (b *Baseware) Load() {
 	}
 	fmt.Println(fmt.Sprintf("Loading %d ghosts", sum))
 	sum = 0
-	dirs = path.Dirs(path.BalloonDir())
+	balloonDir, err := os.OpenRoot(path.BalloonDir())
+	if err != nil {
+		panic(err)
+	}
+	dirs = path.Dirs(balloonDir)
 	for _, dir := range dirs {
 		balloon, err := ghost.NewBalloon(filepath.Join(path.BalloonDir(), dir))
 		if err != nil {

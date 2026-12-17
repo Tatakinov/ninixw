@@ -32,7 +32,7 @@ type updateFile struct {
 	Date int64
 }
 
-func (b *Baseware) UpdateGhost(url string, root string, s interfaces.IUpdateObserver, reason string) {
+func (b *Baseware) UpdateGhost(url string, root *os.Root, s interfaces.IUpdateObserver, reason string) {
 	running := false
 	b.installs.Lock(func(m map[string]struct{}) {
 		_, ok := m[s.GhostPath()]
@@ -73,8 +73,36 @@ func (b *Baseware) UpdateGhost(url string, root string, s interfaces.IUpdateObse
 			delete(m, u)
 		})
 	}()
-	tmp_dir := filepath.Join(path.TmpDir(), u)
-	err := os.RemoveAll(tmp_dir)
+	tmp_root, err := os.OpenRoot(path.TmpDir())
+	if err != nil {
+		log.Println(err)
+		s.SendEvent(structs.Event{
+			Method: "GET",
+			Option: make(map[string]struct{}),
+			Event: "OnUpdateFailure",
+			Reference: []string{
+				"io",
+			},
+		})
+		return
+	}
+	defer tmp_root.Close()
+	tmp_root.RemoveAll(u)
+	tmp_root.MkdirAll(u, 0755)
+	tmp_dir, err := tmp_root.OpenRoot(u)
+	if err != nil {
+		log.Println(err)
+		s.SendEvent(structs.Event{
+			Method: "GET",
+			Option: make(map[string]struct{}),
+			Event: "OnUpdateFailure",
+			Reference: []string{
+				"io",
+			},
+		})
+		return
+	}
+	defer tmp_dir.Close()
 
 	s.SendEvent(structs.Event{
 		Method: "GET",
@@ -82,7 +110,7 @@ func (b *Baseware) UpdateGhost(url string, root string, s interfaces.IUpdateObse
 		Event: "OnUpdateBegin",
 		Reference: []string{
 			s.GhostName(),
-			root,
+			root.Name(),
 			"",
 			"ghost",
 			reason,
@@ -220,8 +248,7 @@ func (b *Baseware) UpdateGhost(url string, root string, s interfaces.IUpdateObse
 			return
 		}
 		defer res.Body.Close()
-		p := filepath.Join(tmp_dir, f.Path)
-		err = os.MkdirAll(filepath.Dir(p), 0755)
+		err = tmp_dir.MkdirAll(filepath.Dir(f.Path), 0755)
 		if err != nil {
 			log.Println(err)
 			s.SendEvent(structs.Event{
@@ -234,7 +261,7 @@ func (b *Baseware) UpdateGhost(url string, root string, s interfaces.IUpdateObse
 			})
 			return
 		}
-		o, err := os.OpenFile(p, os.O_RDWR | os.O_CREATE, 0644)
+		o, err := tmp_dir.OpenFile(f.Path, os.O_RDWR | os.O_CREATE, 0644)
 		if err != nil {
 			log.Println(err)
 			s.SendEvent(structs.Event{
@@ -261,7 +288,7 @@ func (b *Baseware) UpdateGhost(url string, root string, s interfaces.IUpdateObse
 			})
 			return
 		}
-		bytes, err := os.ReadFile(p)
+		bytes, err := tmp_dir.ReadFile(f.Path)
 		if err != nil {
 			log.Println(err)
 			s.SendEvent(structs.Event{
@@ -434,11 +461,10 @@ func parseUpdateFiles(data string) ([]updateFile, error) {
 	return info, nil
 }
 
-func updateRequired(files []updateFile, root string) ([]updateFile, error) {
+func updateRequired(files []updateFile, root *os.Root) ([]updateFile, error) {
 	ret := make([]updateFile, 0)
 	for _, f := range files {
-		p := filepath.Join(root, f.Path)
-		s, err := os.Stat(p)
+		s, err := root.Stat(f.Path)
 		if err != nil {
 			ret = append(ret, f)
 			continue
@@ -451,7 +477,7 @@ func updateRequired(files []updateFile, root string) ([]updateFile, error) {
 			ret = append(ret, f)
 			continue
 		}
-		bytes, err := os.ReadFile(p)
+		bytes, err := root.ReadFile(f.Path)
 		if err != nil {
 			return []updateFile{}, err
 		}

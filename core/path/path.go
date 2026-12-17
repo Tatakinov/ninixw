@@ -1,6 +1,7 @@
 package path
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,8 +47,8 @@ func TmpDir() string {
 	return filepath.Join(HomeDir(), "tmp")
 }
 
-func Dirs(dir string) []string {
-	entries, err := os.ReadDir(dir)
+func Dirs(root *os.Root) []string {
+	entries, err := fs.ReadDir(root.FS(), ".")
 	if err != nil {
 		panic(err)
 	}
@@ -55,7 +56,7 @@ func Dirs(dir string) []string {
 	dirs := []string{}
 	for _, entry := range entries {
 		if !entry.IsDir() {
-			info, err := os.Stat(filepath.Join(dir, entry.Name()))
+			info, err := root.Stat(entry.Name())
 			if err != nil || !info.IsDir() {
 				continue
 			}

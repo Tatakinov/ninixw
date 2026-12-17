@@ -482,8 +482,12 @@ func (s *Sakura) ProcessSSTP(r sstp.IRequest) sstp.Response {
 				homeurl = s.shiori.Descript["homeurl"]
 			}
 			if strings.HasPrefix(homeurl, "http://") || strings.HasPrefix(homeurl, "https://") {
-				root := s.shiori.Root
-				s.parent.UpdateGhost(homeurl, root, s, "manual")
+				root, err := os.OpenRoot(s.shiori.Root)
+				if err != nil {
+					log.Println(err)
+				} else {
+					s.parent.UpdateGhost(homeurl, root, s, "manual")
+				}
 			}
 		case "ChangeGhost":
 			if !s.fromAo(req) {

@@ -1,6 +1,7 @@
 package ghost
 
 import (
+	"os"
 	"path/filepath"
 
 	"ninixw-core/utils"
@@ -11,7 +12,12 @@ type Balloon struct {
 }
 
 func NewBalloon(p string) (Balloon, error) {
-	desc, err := utils.ReadSetting(filepath.Join(p, "descript.txt"))
+	root, err := os.OpenRoot(p)
+	if err != nil {
+		return Balloon{}, err
+	}
+	defer root.Close()
+	desc, err := utils.ReadSetting(root, "descript.txt")
 	if err != nil {
 		return Balloon{}, err
 	}

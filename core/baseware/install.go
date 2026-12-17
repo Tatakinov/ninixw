@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -71,8 +72,7 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 		})
 	}()
 
-	root := filepath.Join(path.TmpDir(), u)
-	err := os.RemoveAll(root)
+	root, err := os.OpenRoot(path.TmpDir())
 	if err != nil {
 		log.Println(err)
 		s.SendEvent(structs.Event{
@@ -83,6 +83,43 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 		})
 		return
 	}
+	defer root.Close()
+	err = root.RemoveAll(u)
+	if err != nil {
+		log.Println(err)
+		s.SendEvent(structs.Event{
+			Method: "GET",
+			Option: make(map[string]struct{}),
+			Event: "OnInstallFailure",
+			Reference: []string{ "io" },
+		})
+		return
+	}
+	err = root.MkdirAll(u, 0755)
+	if err != nil {
+		log.Println(err)
+		s.SendEvent(structs.Event{
+			Method: "GET",
+			Option: make(map[string]struct{}),
+			Event: "OnInstallFailure",
+			Reference: []string{ "io" },
+		})
+		return
+	}
+	or, err := root.OpenRoot(u)
+	if err != nil {
+		log.Println(err)
+		s.SendEvent(structs.Event{
+			Method: "GET",
+			Option: make(map[string]struct{}),
+			Event: "OnInstallFailure",
+			Reference: []string{ "io" },
+		})
+		return
+	}
+	defer func() {
+		or.Close()
+	}()
 	r, err := zip.OpenReader(filename)
 	if err != nil {
 		log.Println(err)
@@ -110,6 +147,64 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 				return
 			}
 		}
+		if f.Mode() & fs.ModeSymlink != 0 {
+			reader, err := f.Open()
+			defer reader.Close()
+			if err != nil {
+				log.Println(err)
+				s.SendEvent(structs.Event{
+					Method: "GET",
+					Option: make(map[string]struct{}),
+					Event: "OnInstallFailure",
+					Reference: []string{ "io" },
+				})
+				return
+			}
+			bytes, err := io.ReadAll(reader)
+			if err != nil {
+				log.Println(err)
+				s.SendEvent(structs.Event{
+					Method: "GET",
+					Option: make(map[string]struct{}),
+					Event: "OnInstallFailure",
+					Reference: []string{ "io" },
+				})
+				return
+			}
+			sym := string(bytes)
+			if !strings.HasPrefix(filepath.Join(root.Name(), sym), root.Name()) {
+				log.Println(fmt.Sprintf("ninixw: invalid symlink: %s", sym))
+				s.SendEvent(structs.Event{
+					Method: "GET",
+					Option: make(map[string]struct{}),
+					Event: "OnInstallFailure",
+					Reference: []string{ "traversal" },
+				})
+			}
+			err = or.MkdirAll(filepath.Dir(name), 0755)
+			if err != nil {
+				log.Println(err)
+				s.SendEvent(structs.Event{
+					Method: "GET",
+					Option: make(map[string]struct{}),
+					Event: "OnInstallFailure",
+					Reference: []string{ "mkdir" },
+				})
+				return
+			}
+			err = or.Symlink(sym, name)
+			if err != nil {
+				log.Println(err)
+				s.SendEvent(structs.Event{
+					Method: "GET",
+					Option: make(map[string]struct{}),
+					Event: "OnInstallFailure",
+					Reference: []string{ "io" },
+				})
+				return
+			}
+			continue
+		}
 		if !filepath.IsLocal(name) {
 			log.Println(fmt.Sprintf("ninixw: invalid filename: %s", name))
 			s.SendEvent(structs.Event{
@@ -132,8 +227,7 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 			return
 		}
 		defer reader.Close()
-		p := filepath.Join(root, name)
-		err = os.MkdirAll(filepath.Dir(p), 0755)
+		err = or.MkdirAll(filepath.Dir(name), 0755)
 		if err != nil {
 			log.Println(err)
 			s.SendEvent(structs.Event{
@@ -148,7 +242,7 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 			// directory
 			continue
 		}
-		o, err := os.OpenFile(p, os.O_RDWR | os.O_CREATE, 0644)
+		o, err := or.OpenFile(name, os.O_RDWR | os.O_CREATE, 0644)
 		if err != nil {
 			log.Println(err)
 			s.SendEvent(structs.Event{
@@ -172,14 +266,26 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 		}
 	}
 	// うっかりフォルダごとNARにしてしまった場合は1階層掘る
-	_, err = os.Stat(filepath.Join(root, "install.txt"))
+	_, err = or.Stat("install.txt")
 	if err != nil {
-		dirs := path.Dirs(root)
+		dirs := path.Dirs(or)
 		if len(dirs) == 1 {
-			root = filepath.Join(root, dirs[0])
+			tmp, err := or.OpenRoot(dirs[0])
+			if err != nil {
+				s.SendEvent(structs.Event{
+					Method: "GET",
+					Option: make(map[string]struct{}),
+					Event: "OnInstallFailure",
+					Reference: []string{ "io" },
+				})
+				log.Println(err)
+				return
+			}
+			or.Close()
+			or = tmp
 		}
 	}
-	id, name, p, err := b.install(root, s, false, install_only)
+	id, name, p, err := b.install(or, s, false, install_only)
 	if err != nil {
 		s.SendEvent(structs.Event{
 			Method: "GET",
@@ -211,8 +317,8 @@ func (b *Baseware) InstallNar(filename string, s interfaces.IInstallObserver, in
 	})
 }
 
-func (b *Baseware) install(root string, s interfaces.IInstallObserver, in bool, install_only bool) (string, string, string, error) {
-	m, err := utils.ReadSetting(filepath.Join(root, "install.txt"))
+func (b *Baseware) install(root *os.Root, s interfaces.IInstallObserver, in bool, install_only bool) (string, string, string, error) {
+	m, err := utils.ReadSetting(root, "install.txt")
 	if err != nil {
 		log.Println(err)
 		s.SendEvent(structs.Event{
@@ -231,10 +337,22 @@ func (b *Baseware) install(root string, s interfaces.IInstallObserver, in bool, 
 		balloon_dst := ""
 		if with_balloon {
 			balloon_dst = filepath.Join(path.BalloonDir(), b_dir)
+			defer root.RemoveAll(b_src_dir)
 			if b.confirm(balloon_dst) {
-				src := filepath.Join(root, b_src_dir)
-				utils.CopyAll(balloon_dst, src)
-				os.RemoveAll(src)
+				os.MkdirAll(balloon_dst, 0755)
+				dst, err := os.OpenRoot(balloon_dst)
+				if err != nil {
+					log.Println(err)
+					return "", "", "", err
+				}
+				defer dst.Close()
+				src, err := root.OpenRoot(b_src_dir)
+				if err != nil {
+					log.Println(err)
+					return "", "", "", err
+				}
+				defer src.Close()
+				utils.CopyAll(dst, src)
 			} else {
 				// TODO cancel
 				return "", "", "", errors.New("artificial")
@@ -243,7 +361,13 @@ func (b *Baseware) install(root string, s interfaces.IInstallObserver, in bool, 
 		dir := m["directory"]
 		dst := filepath.Join(path.GhostDir(), dir)
 		if b.confirm(dst) {
-			err := utils.CopyAll(dst, root)
+			os.MkdirAll(dst, 0755)
+			d, err := os.OpenRoot(dst)
+			if err != nil {
+				log.Println(err)
+				return "", "", "", err
+			}
+			err = utils.CopyAll(d, root)
 			if err != nil {
 				log.Println(err)
 				return "", "", "", err
@@ -301,7 +425,13 @@ func (b *Baseware) install(root string, s interfaces.IInstallObserver, in bool, 
 		dir := m["directory"]
 		dst := filepath.Join(path.BalloonDir(), dir)
 		if b.confirm(dst) {
-			err := utils.CopyAll(dst, root)
+			os.MkdirAll(dst, 0755)
+			d, err := os.OpenRoot(dst)
+			if err != nil {
+				log.Println(err)
+				return "", "", "", err
+			}
+			err = utils.CopyAll(d, root)
 			if err != nil {
 				log.Println(err)
 				return "", "", "", err
