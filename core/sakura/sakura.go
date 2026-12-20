@@ -1630,7 +1630,7 @@ func (s *Sakura) openMenu(from string) {
 		List: []MenuItem{
 			MenuItem{
 				Type: "item",
-				Caption: "Preferences",
+				Caption: s.parent.GetText("本体設定"),
 				Valid: true,
 				Command: "OpenPreferences",
 			},
