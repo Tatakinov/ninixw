@@ -6,7 +6,9 @@ namespace {
     auto cb_show = [](void *data) {
         ContextMenuWindow *w = static_cast<ContextMenuWindow *>(data);
         Fl_Menu_Item *menu = w->menu();
-        const Fl_Menu_Item *item = menu->popup(Fl::event_x(), Fl::event_y());
+        int x, y;
+        Fl::get_mouse(x, y);
+        const Fl_Menu_Item *item = menu->popup(x, y);
         if (item != nullptr) {
             item->do_callback(w);
         }
