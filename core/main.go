@@ -3,9 +3,11 @@ package main
 import (
 	"bufio"
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"net"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -26,6 +28,9 @@ func main() {
 	shm_bytes, err := exec.Command(shm_exe, "-g").Output()
 	create_new := false
 	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			panic(err)
+		}
 		log.Println(err)
 		create_new = true
 	}
