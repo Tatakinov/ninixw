@@ -65,6 +65,7 @@ Optional(Linux/Windows):
 $ git clone --recursive https://github.com/Tatakinov/ninixw
 $ cd ninixw
 $ ./build.sh
+# mkdir -p /opt/ninixw
 # cp -Pr ninixw/* /opt/ninixw/
 ```
 
