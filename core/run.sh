@@ -7,6 +7,6 @@ export NINIXW_LIBEXEC_PATH=/opt/ninixw/libexec
 export NINIXW_LOCALE_PATH=/opt/ninixw/share/locale
 export NINIXW_MODEL_PATH=/opt/ninixw/share/model
 
-export SDL_VIDEO_DRIVER=wayland
+export SDL_VIDEO_DRIVER="wayland,x11"
 
 exec go run . $@
