@@ -308,6 +308,65 @@ func (b *Baseware) Run(ghost_name string) {
 	b.savePreferences()
 }
 
+func (b *Baseware) GhostExists(name string) bool {
+	var g ghost.Ghost
+	ok := false
+	b.ghosts.RLock(func(m map[string]ghost.Ghost) {
+		g, ok = m[name]
+	})
+	if !ok {
+		b.ghosts.RLock(func(m map[string]ghost.Ghost) {
+			for _, v := range m {
+				if v.Descript["name"] == name {
+					g = v
+					ok = true
+					break
+				}
+			}
+		})
+	}
+	if !ok {
+		b.ghosts.RLock(func(m map[string]ghost.Ghost) {
+			for _, v := range m {
+				if filepath.Base(v.Root) == name {
+					g = v
+					ok = true
+					break
+				}
+			}
+		})
+	}
+	if !ok {
+		return false
+	}
+	s := "master"
+	_, ok = g.Shells[s]
+	if !ok {
+		for k, _ := range g.Shells {
+			s = k
+			ok = true
+			break
+		}
+	}
+	if !ok {
+		return false
+	}
+	b.balloons.RLock(func(m map[string]ghost.Balloon) {
+		_, ok = m["balloon_terminal"]
+		if ok {
+			return
+		}
+		for _, _ = range m {
+			ok = true
+			break
+		}
+	})
+	if !ok {
+		return false
+	}
+	return true
+}
+
 func (b *Baseware) StartSakura(name string, reason string, from interfaces.ISakuraInfo) error {
 	var g ghost.Ghost
 	var balloon ghost.Balloon
@@ -364,7 +423,7 @@ func (b *Baseware) StartSakura(name string, reason string, from interfaces.ISaku
 		}
 	})
 	if !ok {
-		return errors.New(fmt.Sprintf("shell not found"))
+		return errors.New(fmt.Sprintf("balloon not found"))
 	}
 	u := ""
 	b.uuids.Lock(func(m map[string]struct{}) {

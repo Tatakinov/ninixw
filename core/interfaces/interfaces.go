@@ -33,6 +33,7 @@ type IUpdateObserver interface {
 }
 
 type IBaseware interface {
+	GhostExists(name string) bool
 	StartSakura(name string, reason string, from ISakuraInfo) error
 	StopSakura(name string, uuid string)
 	GetGhosts() [][]string

@@ -496,21 +496,7 @@ func (s *Sakura) ProcessSSTP(r sstp.IRequest) sstp.Response {
 			if len(req.Reference) == 0 {
 				return sstp.NewResponse(400, "Bad Request", sstp.NewSSTPHeader(req.KeepAlive()), "", sstp.Proto{ Name: "SSTP", Version: "1.4" })
 			}
-			s.parent.Add()
-			defer s.parent.Done()
-			s.SendEvent(structs.Event{
-				Method: "GET",
-				Option: make(map[string]struct{}),
-				Event: "OnGhostChanging",
-				Reference: []string{ "user" },
-			}, structs.Event{
-				Method: "GET",
-				Option: make(map[string]struct{}),
-				Event: "OnClose",
-				Reference: []string{ "user" },
-			})
-			<- s.quit
-			err := s.parent.StartSakura(req.Reference[0], "change", s)
+			err := s.ChangeGhost(req.Reference[0], true)
 			if err != nil {
 				log.Println(err)
 			}
@@ -532,7 +518,7 @@ func (s *Sakura) ProcessSSTP(r sstp.IRequest) sstp.Response {
 			if len(req.Reference) == 0 {
 				return sstp.NewResponse(400, "Bad Request", sstp.NewSSTPHeader(req.KeepAlive()), "", sstp.Proto{ Name: "SSTP", Version: "1.4" })
 			}
-			err := s.ChangeShell(req.Reference[0])
+			err := s.ChangeShell(req.Reference[0], true)
 			if err != nil {
 				log.Println(err)
 			}
@@ -1094,7 +1080,35 @@ func (s *Sakura) interpretScript(asts []sakurascript.Ast) ([]sakurascript.Ast, e
 				case "vanishbymyself":
 					// TODO stub
 				case "change":
-					// TODO stub
+					if len(ast.Args) < 3 {
+						return asts[index:], errors.New(`invalid args size in \![change]`)
+					}
+					switch ast.Args[1] {
+					case "ghost":
+						raise := false
+						if len(ast.Args) >= 3 {
+							for _, v := range ast.Args[3:] {
+								switch v {
+								case "--option=raise-event":
+									raise = true
+								}
+							}
+						}
+						s.ChangeGhost(ast.Args[2], raise)
+					case "shell":
+						raise := false
+						if len(ast.Args) >= 3 {
+							for _, v := range ast.Args[3:] {
+								switch v {
+								case "--option=raise-event":
+									raise = true
+								}
+							}
+						}
+						s.ChangeShell(ast.Args[2], raise)
+					case "balloon":
+						s.ChangeBalloon(ast.Args[2])
+					}
 				case "call":
 					// TODO stub
 				case "sound":
@@ -1899,10 +1913,47 @@ func (s *Sakura) ReloadShiori() error {
 	return nil
 }
 
-func (s *Sakura) ChangeShell(shell string) error {
+func (s *Sakura) ChangeGhost(g string, raise bool) error {
+	if !s.parent.GhostExists(g) {
+		return errors.New("ghost not found")
+	}
+	s.parent.Add()
+	defer s.parent.Done()
+	if raise {
+		s.SendEvent(structs.Event{
+			Method: "GET",
+			Option: make(map[string]struct{}),
+			Event: "OnGhostChanging",
+			Reference: []string{ "manual" },
+		}, structs.Event{
+			Method: "GET",
+			Option: make(map[string]struct{}),
+			Event: "OnClose",
+			Reference: []string{ "user" },
+		})
+	} else {
+		s.alive = false
+	}
+	<- s.quit
+	err := s.parent.StartSakura(g, "change", s)
+	if err != nil {
+		return err
+	}
+	return nil
+}
+
+func (s *Sakura) ChangeShell(shell string, raise bool) error {
 	a, err := newAo(s.shiori.Shells[shell])
 	if err != nil {
 		return err
+	}
+	if raise {
+		s.SendEvent(structs.Event{
+			Method: "GET",
+			Option: make(map[string]struct{}),
+			Event: "OnShellChanging",
+			Reference: []string{ a.Descript["name"], s.ao.Descript["name"], a.Path },
+		})
 	}
 	s.ao.Stop()
 	a.Request("NOTIFY", "Initialize", path.AppendDirSeparator(s.ao.Path), "AO")
@@ -1910,6 +1961,14 @@ func (s *Sakura) ChangeShell(shell string) error {
 	a.Request("NOTIFY", "Endpoint", filepath.Join(path.SockDir(), s.uuid), s.uuid_ao)
 	a.Request("NOTIFY", "Create", strconv.Itoa(s.side))
 	s.ao = a
+	if raise {
+		s.SendEvent(structs.Event{
+			Method: "GET",
+			Option: make(map[string]struct{}),
+			Event: "OnShellChanged",
+			Reference: []string{ a.Descript["name"], s.shiori.Descript["name"], a.Path },
+		})
+	}
 	return nil
 }
 
