@@ -641,3 +641,31 @@ func (b *Baseware) Add() {
 func (b *Baseware) Done() {
 	b.wg.Done()
 }
+
+func (b *Baseware) Communicate(name string, ref map[int]string) {
+	var s *sakura.Sakura
+	b.sakuras.RLock(func(m map[string]*sakura.Sakura) {
+		for _, v := range m {
+			if name == v.SakuraName() {
+				s = v
+			}
+		}
+	})
+	m := -1
+	for k, _ := range ref {
+		if m < k {
+			m = k
+		}
+	}
+	m += 1
+	r := make([]string, m)
+	for k, v := range ref {
+		r[k] = v
+	}
+	s.SendEvent(structs.Event{
+		Method: "GET",
+		Option: make(map[string]struct{}),
+		Event: "OnCommunicate",
+		Reference: r,
+	})
+}

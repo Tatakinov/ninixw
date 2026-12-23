@@ -51,4 +51,5 @@ type IBaseware interface {
 	Add()
 	Done()
 	GetText(key string) string
+	Communicate(name string, ref map[int]string)
 }

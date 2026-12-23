@@ -99,6 +99,7 @@ type Sakura struct {
 	http_client *http.Client
 	http_cancel with_mutex.WithMutex[string, context.CancelFunc]
 	is_menu_opening atomic.Bool
+	communicate_info map[int]string
 }
 
 func toSide(side int) string {
@@ -157,6 +158,7 @@ func NewSakura(b interfaces.IBaseware, ghost ghost.Ghost, shell string, balloon 
 		http_client: &http.Client{},
 		http_cancel: with_mutex.NewWithMutex[string, context.CancelFunc](),
 		is_menu_opening: atomic.Bool{},
+		communicate_info: make(map[int]string),
 	}
 	s.wait_timer.Stop()
 	s.animation_timer.T.Stop()
@@ -593,8 +595,8 @@ func (s *Sakura) NotifyInitializationInfo() {
 		Event: "OnNotifySelfInfo",
 		Reference: []string{
 			s.shiori.Descript["name"],
-			s.shiori.Descript["sakura.name"],
-			s.shiori.Descript["kero.name"],
+			s.SakuraName(),
+			s.KeroName(),
 			s.ao.Descript["name"],
 			s.ao.Path,
 			s.ai.Descript["name"],
@@ -708,6 +710,7 @@ func (s *Sakura) MainLoop() {
 					}
 				}
 				if len(asts) == 0 {
+					s.communicate()
 					if s.balloon_timeout > 0 {
 						timeout_ch = time.After(time.Duration(s.balloon_timeout) * time.Second)
 					}
@@ -1422,12 +1425,14 @@ func (s *Sakura) SendEvent(event ...structs.Event) string {
 	}
 	var e structs.Event
 	v := ""
+	h := make(map[string]string)
 	for _, e = range event {
 		res, err := s.shiori.Request(e.Method, e.Event, e.Reference...)
 		if err != nil {
 			log.Println(err)
 			return ""
 		}
+		h = res.Header
 		tmp, ok := res.Header["Value"]
 		if ok {
 			v = tmp
@@ -1471,6 +1476,7 @@ func (s *Sakura) SendEvent(event ...structs.Event) string {
 				})
 			}
 		}
+		s.reserveCommunicate(h, v)
 	} else {
 		_, ok := e.Option["hideon204"]
 		if ok {
@@ -1892,10 +1898,24 @@ func (s *Sakura) GhostRoot() string {
 }
 
 func (s *Sakura) SakuraName() string {
+	v, ok := s.shiori.Descript["name.allowoverride"]
+	if !ok || v != "0" {
+		v, ok = s.ao.Descript["sakura.name"]
+		if ok {
+			return v
+		}
+	}
 	return s.shiori.Descript["sakura.name"]
 }
 
 func (s *Sakura) KeroName() string {
+	v, ok := s.shiori.Descript["name.allowoverride"]
+	if !ok || v != "0" {
+		v, ok = s.ao.Descript["kero.name"]
+		if ok {
+			return v
+		}
+	}
 	return s.shiori.Descript["kero.name"]
 }
 
@@ -2015,4 +2035,37 @@ func (s *Sakura) OnConfigurationChanged() {
 	}
 	s.ao.Request("NOTIFY", "ConfigurationChanged", args...)
 	s.ai.Request("NOTIFY", "ConfigurationChanged", args...)
+}
+
+func (s *Sakura) reserveCommunicate(h map[string]string, script string) {
+	name, ok := h["Reference0"]
+	if !ok {
+		return
+	}
+	s.communicate_info = make(map[int]string)
+	for k, v := range h {
+		if !strings.HasPrefix(k, "Reference") {
+			continue
+		}
+		if len(k) == 9 {
+			continue
+		}
+		n, err := strconv.Atoi(v[9:])
+		if err != nil {
+			continue
+		}
+		s.communicate_info[n + 1] = v
+	}
+	s.communicate_info[0] = name
+	s.communicate_info[1] = script
+}
+
+func (s *Sakura) communicate() {
+	if len(s.communicate_info) == 0 {
+		return
+	}
+	name := s.communicate_info[0]
+	s.communicate_info[0] = s.SakuraName()
+	s.parent.Communicate(name, s.communicate_info)
+	s.communicate_info = make(map[int]string)
 }
