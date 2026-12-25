@@ -54,7 +54,7 @@ namespace {
     }
     void onSelectBalloon(Fl_Widget *w, void *data) {
         int index = reinterpret_cast<Fl_Choice *>(w)->value();
-        prefs->default_balloon = "balloon_terminal";
+        prefs->default_balloon = balloon_list[index];
     }
 
 }
@@ -148,7 +148,14 @@ int main() {
         auto list = balloon_list;
         int index = -1;
         for (int i = 0; i < list.size(); i++) {
-            o->add(list[i].c_str());
+            std::string escaped;
+            for (auto ch : list[i]) {
+                if (ch == '/') {
+                    escaped.append(1, '\\');
+                }
+                escaped.append(1, ch);
+            }
+            o->add(escaped.c_str());
             if (list[i] == prefs->default_balloon) {
                 index = i;
             }
