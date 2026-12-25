@@ -1186,17 +1186,11 @@ func (s *Sakura) interpretScript(asts []sakurascript.Ast) ([]sakurascript.Ast, e
 			case `\n`:
 				switch len(ast.Args) {
 				case 0:
+					s.ai.Request("NOTIFY", "NewBuffer", strconv.Itoa(s.side))
 					s.ai.Request("NOTIFY", "NewLine", strconv.Itoa(s.side))
-					s.ai.Request("NOTIFY", "SetCursorPosition", strconv.Itoa(s.side), "x", "0", "true", "px")
-					s.ai.Request("NOTIFY", "SetCursorPosition", strconv.Itoa(s.side), "y", "1", "false", "lh")
 				case 1:
-					if ast.Args[0] == "half" {
-						s.ai.Request("NOTIFY", "NewLine", strconv.Itoa(s.side))
-						s.ai.Request("NOTIFY", "SetCursorPosition", strconv.Itoa(s.side), "x", "0", "true", "px")
-						s.ai.Request("NOTIFY", "SetCursorPosition", strconv.Itoa(s.side), "y", "0.5", "false", "lh")
-					} else {
-						// TODO stub
-					}
+					s.ai.Request("NOTIFY", "NewBuffer", strconv.Itoa(s.side))
+					s.ai.Request("NOTIFY", "NewLine", strconv.Itoa(s.side), ast.Args[0])
 				default:
 				}
 			case `\p`:
@@ -1325,7 +1319,7 @@ func (s *Sakura) interpretScript(asts []sakurascript.Ast) ([]sakurascript.Ast, e
 				if ast.Args[0] == "" && ast.Args[1] == "" {
 					continue
 				}
-				s.ai.Request("NOTIFY", "NewLine", strconv.Itoa(s.side))
+				s.ai.Request("NOTIFY", "NewBuffer", strconv.Itoa(s.side))
 				axis := []string{ "x", "y" }
 				units := []string{ "px", "em", "lh", "%" }
 				for i := 0; i < 2; i++ {
