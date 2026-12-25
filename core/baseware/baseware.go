@@ -411,17 +411,63 @@ func (b *Baseware) StartSakura(name string, reason string, from interfaces.ISaku
 	if !ok {
 		return errors.New(fmt.Sprintf("shell not found"))
 	}
-	b.balloons.RLock(func(m map[string]ghost.Balloon) {
-		balloon, ok = m["balloon_terminal"]
-		if ok {
-			return
+	balloon_list := make([][]string, 0)
+	val, ok := g.Descript["recommend.balloon"]
+	if ok {
+		balloon_list = append(balloon_list, []string{ "name", val })
+	}
+	val, ok = g.Descript["recommend.balloon.path"]
+	if ok {
+		balloon_list = append(balloon_list, []string{ "path", val })
+	}
+	val, ok = g.Descript["balloon"]
+	if ok {
+		balloon_list = append(balloon_list, []string{ "name", val })
+	}
+	val, ok = g.Descript["default.balloon.path"]
+	if ok {
+		balloon_list = append(balloon_list, []string{ "path", val })
+	}
+	val, ok = b.GetPreferences("default_balloon")
+	if ok {
+		balloon_list = append(balloon_list, []string{ "name", val })
+	}
+	for _, info := range balloon_list {
+		switch info[0] {
+		case "name":
+			b.balloons.RLock(func(m map[string]ghost.Balloon) {
+				for _, v := range m {
+					if info[1] == v.Descript["name"] {
+						balloon = v
+						ok = true
+						return
+					}
+				}
+			})
+		case "path":
+			b.balloons.RLock(func(m map[string]ghost.Balloon) {
+				for _, v := range m {
+					if info[1] == filepath.Base(v.Path) {
+						balloon = v
+						ok = true
+						return
+					}
+				}
+			})
 		}
-		for _, v := range m {
-			balloon = v
-			ok = true
+		if ok {
 			break
 		}
-	})
+	}
+	if !ok {
+		b.balloons.RLock(func(m map[string]ghost.Balloon) {
+			for _, v := range m {
+				balloon = v
+				ok = true
+				return
+			}
+		})
+	}
 	if !ok {
 		return errors.New(fmt.Sprintf("balloon not found"))
 	}
